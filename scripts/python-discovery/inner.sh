@@ -89,7 +89,7 @@ fi
 # shellcheck disable=SC2086
 allowed=" ${ROW_ENV:-} "
 while IFS='=' read -r name value; do
-    case ${name} in SIMICS_* | PYTHON*)
+    case ${name} in SIMICS_BASE) ;; SIMICS_* | PYTHON*)
         grep -qF " ${name}=${value} " <<<"${allowed}" || fail "unexpected environment variable ${name}"
         ;;
     esac
@@ -121,6 +121,7 @@ ok "build produced ${PKG}"
 
 # ---- Check 2: source reported (cargo hides dependency warnings, so read the build script outputs too) ----
 src=$( { cat /work/build.log; cat target/release/build/*/output 2>/dev/null; } | python_source)
+[ -n "${src}" ] || fail "no 'Using Python environment ... source:' line in the build log or build script outputs"
 [ "${src}" = "${ROW_EXPECT_SOURCE}" ] || fail "Python source is '${src}', expected ${ROW_EXPECT_SOURCE}"
 ok "source ${src}"
 
