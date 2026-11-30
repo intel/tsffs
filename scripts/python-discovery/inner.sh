@@ -9,7 +9,7 @@
 # Parse `ispm packages --list-installed` output (stdin) into sorted "<number>-<version>" lines.
 # shortcut: assumes the line has a package number then a x.y.z version; fix when the real format differs.
 parse_installed() {
-    sed -nE 's/.*\b([0-9]{4,5})\b[^0-9]+([0-9]+\.[0-9]+\.[0-9]+).*/\1-\2/p' | sort -u
+    awk '$1 ~ /^[0-9][0-9][0-9][0-9][0-9]?$/ { for (k = 2; k <= NF; k++) if ($k ~ /^[0-9]+[.][0-9]+[.][0-9]+$/) { print $1 "-" $k; break } }' | sort -u
 }
 
 # Classify the `Using Python environment: ... source: X ...` lines (stdin) to Bundled|1033|Host|Override.
@@ -52,11 +52,16 @@ mkdir -p /opt/ispm "${INSTALL}" /work
 tar -C /opt/ispm --strip-components=1 -xf /inputs/ispm.tar.gz || fail "cannot unpack ISPM"
 export PATH="/opt/ispm:${PATH}"
 ispm settings install-dir "${INSTALL}" || fail "ispm settings install-dir"
+# N0: Base 7.113 compiles its Python cache at install time and needs a Python then; remove it before the checks.
+if [ "${ROW_EXPECT_SOURCE}" = none ]; then apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 >/dev/null; fi
 if [ "${ROW_PKG_MODE}" = bundle ]; then
     ispm packages --install-bundle /inputs/bundle.ispm "${ISPM_FLAGS[@]}" || fail "bundle install"
 else
-    ispm packages -i /inputs/packages/*.ispm "${ISPM_FLAGS[@]}" || fail "package install"
+    # one ispm call per file: with several files in one call only the first was installed
+    # 1033 first: Base compiles its Python cache at install time and needs a Python then
+    for f in $(ls /inputs/packages/*.ispm | awk '/pkg-1033-/ {print; next} {o = o $0 "\n"} END {printf "%s", o}'); do ispm packages -i "${f}" "${ISPM_FLAGS[@]}" || fail "package install ${f}"; done
 fi
+if [ "${ROW_EXPECT_SOURCE}" = none ]; then apt-get purge -y -qq python3 python3-minimal python3.10 python3.10-minimal libpython3.10-minimal libpython3.10-stdlib >/dev/null 2>&1; fi
 if [ "${ROW_STRAY}" = 1 ]; then
     mkdir -p "${STRAY}"
     ispm packages -i /inputs/stray/*.ispm --install-dir "${STRAY}" "${ISPM_FLAGS[@]}" || fail "stray install"
@@ -101,6 +106,13 @@ ok "preconditions"
 mkdir -p "${WORK}"
 tar -C /src --exclude=./target -cf - . | tar -C "${WORK}" -xf - || fail "cannot copy the source"
 cd "${WORK}" || fail "cd ${WORK}"
+if [ -d /bindings ]; then
+    mkdir -p /work/bindings .cargo && tar -C /bindings --exclude=./target --exclude=./.git -cf - . | tar -C /work/bindings -xf -
+    # The checkout is newer than the locked crates.io 0.2.6; relabel so the lockfile accepts the patch.
+    BV=$(sed -n 's/^version = "\(.*\)"/\1/p' /work/bindings/Cargo.toml | head -n1)
+    find /work/bindings -name Cargo.toml -exec sed -i "s/\"${BV}\"/\"0.2.6\"/g" {} +
+    { echo "[patch.crates-io]"; for c in simics simics-api-sys simics-build-utils simics-macro simics-python-utils simics-package simics-sign simics-test ispm-wrapper; do echo "$c = { path = \"/work/bindings/$c\" }"; done; } >> .cargo/config.toml
+fi
 cargo simics-build -r 2>&1 | tee /work/build.log
 build_rc=${PIPESTATUS[0]}
 if [ "${ROW_EXPECT_SOURCE}" = none ]; then
@@ -109,7 +121,7 @@ if [ "${ROW_EXPECT_SOURCE}" = none ]; then
     for t in 1033 SIMICS_PYTHON PATH; do
         grep -q "${t}" /work/build.log || fail "build error does not mention ${t}"
     done
-    grep -qE "Mini-python executable not found|No Python packages found" /work/build.log \
+    grep -qE "Python environment not found in bundled location|No Python packages found for Simics major" /work/build.log \
         && fail "build failed with the old error, not the step 4 error"
     ok "build failed with the step 4 error"
     exit 0
@@ -130,10 +142,16 @@ ispm packages -i "${PKG}" "${ISPM_FLAGS[@]}" || fail "cannot install the built p
 tsffs_ver=$(basename "${PKG}" | sed -E 's/simics-pkg-31337-(.*)-linux64\.ispm/\1/')
 proj_pkgs="1000-${ROW_BASE_VERSION} 31337-${tsffs_ver}"
 grep -q '^1033-' <<<"${installed}" && [ "${ROW_STRAY}" != 1 ] && proj_pkgs="${proj_pkgs} $(grep '^1033-' <<<"${installed}")"
+# QSP packages, when the row installed them as files: the x86_64_magic test needs them in the project
+proj_pkgs="${proj_pkgs} $(grep -E "^(1030|2096|8112)-" <<<"${installed}" | tr '\n' ' ')"
 # shellcheck disable=SC2086
 ispm projects "${PROJECT}" --create ${proj_pkgs} --ignore-existing-files "${ISPM_FLAGS[@]}" || fail "cannot create project"
 runtime=$(cd "${PROJECT}" && timeout 300 ./simics -v 2>&1 | simics_python_version)
-[ -n "${runtime}" ] || fail "no 'Python version:' line in ./simics -v"
+if [ -z "${runtime}" ]; then
+    # Simics 6 and early 7 do not print a Python line in -v; ask the interpreter the project runs.
+    runtime=$(cd "${PROJECT}" && ./bin/mini-python -c 'import sys; print("Python version: %d.%d.%d" % sys.version_info[:3])' 2>&1 | simics_python_version)
+fi
+[ -n "${runtime}" ] || fail "no Python version from ./simics -v or the project's mini-python"
 for m in libconfig-interface.so libfuzz-interface.so; do
     files=$(find "${INSTALL}" -name "${m}" -path '*linux64*')
     [ -n "${files}" ] || fail "${m} not found"
@@ -163,6 +181,8 @@ EOF
 out=$(cd "${PROJECT}" && timeout 300 ./simics -batch-mode /work/load.simics 2>&1) || fail "simics failed to load tsffs: ${out}"
 grep -q TSFFS_CREATED <<<"${out}" || fail "tsffs object was not created: ${out}"
 ok "load-module and object creation"
+
+(cd "${WORK}/tests/rsrc/x86_64-uefi" && ./build.sh >/work/uefi-build.log 2>&1) || fail "cannot build the x86_64-uefi test artifacts (see /work/uefi-build.log)"
 
 # ---- Checks 6 and 7: Python interface tests, sampling /proc/*/maps meanwhile ----
 : >/work/maps.samples

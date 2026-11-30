@@ -7,6 +7,7 @@
 # Usage: <row>.sh --inputs DIR [--src DIR] [--dry-run]
 #   DIR holds ispm.tar.gz plus bundle.ispm (public rows) or packages/*.ispm (internal rows),
 #   and stray/*.ispm for M2. --src defaults to this checkout (tests/rsrc must be populated).
+#   --bindings DIR patches crates.io simics-* crates with a simulator-bindings checkout (to test unreleased fixes).
 #   --dry-run prints the Dockerfile and docker commands without running anything.
 
 COMMON_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
@@ -23,14 +24,14 @@ run() {
 dockerfile() {
     local base=${UBUNTU_2204} py=""
     [ "${ROW_UBUNTU}" = 24.04 ] && base=${UBUNTU_2404}
-    [ "${ROW_HOST_PYTHON}" = yes ] && py="python3 python3-dev"
+    [ "${ROW_HOST_PYTHON}" = yes ] && py="python3 python3-dev python3-venv"
     # --no-install-recommends: the recommends of clang pull in python3, so every row would get a host Python.
     cat <<DOCKERFILE
 FROM ${base}
 ENV DEBIAN_FRONTEND=noninteractive PATH=/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 RUN apt-get update && apt-get install -y --no-install-recommends \\
     ca-certificates curl build-essential clang libclang-dev lld pkg-config libssl-dev git binutils \\
-    cmake make xz-utils libatk1.0-0 libcups2 libgtk-3-0 libgbm1 \\
+    cmake make ninja-build xz-utils libatk1.0-0 libcups2 libgtk-3-0 libgbm1 \\
     \$(apt-cache show libasound2t64 >/dev/null 2>&1 && echo libasound2t64 || echo libasound2) ${py} \\
     && rm -rf /var/lib/apt/lists/*
 RUN curl --fail -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.90.0 \\
@@ -39,12 +40,13 @@ DOCKERFILE
 }
 
 run_row() {
-    local inputs="" src="${COMMON_DIR}/../.." tag v rc=0 args=() bargs=()
+    local inputs="" bindings="" src="${COMMON_DIR}/../.." tag v rc=0 args=() bargs=() mounts=()
     DRY_RUN=${DRY_RUN:-0}
     while [ $# -gt 0 ]; do
         case $1 in
             --inputs) inputs=$2; shift 2 ;;
             --src) src=$2; shift 2 ;;
+            --bindings) bindings=$2; shift 2 ;;
             --dry-run) DRY_RUN=1; shift ;;
             *) echo "unknown argument: $1" >&2; return 2 ;;
         esac
@@ -55,6 +57,7 @@ run_row() {
     if [ "${DRY_RUN}" != 1 ]; then
         inputs=$(cd "${inputs}" && pwd) && src=$(cd "${src}" && pwd) || return 2
     fi
+    [ -z "${bindings}" ] || { bindings=$(cd "${bindings}" && pwd) || return 2; mounts+=(-v "${bindings}:/bindings:ro"); }
     tag="tsffs-pydisc-${ROW_ID,,}-$$"
     # Empty environment: only proxy variables and the variables the row sets are passed in.
     for v in ${ROW_VARS}; do args+=(-e "${v}=${!v-}"); done
@@ -69,7 +72,7 @@ run_row() {
         dockerfile | docker build "${bargs[@]}" -t "${tag}" - || return 1
     fi
     run docker run --rm --name "${tag}" "${args[@]}" \
-        -v "${inputs}:/inputs:ro" -v "${src}:/src:ro" \
+        -v "${inputs}:/inputs:ro" -v "${src}:/src:ro" "${mounts[@]}" \
         -v "${COMMON_DIR}/inner.sh:/inner.sh:ro" "${tag}" bash /inner.sh || rc=$?
     run docker rmi -f "${tag}" || true
     return ${rc}
