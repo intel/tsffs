@@ -73,7 +73,10 @@ This API is called like:
 ## Triggering Manual Stops/Solutions
 
 During manual or harnessed fuzzer execution, a normal stop or solution can be specified
-at any time using the API. This allows arbitrary conditions for stopping execution of
+using the API from any callback that runs during the simulation, such as a script-branch
+or a magic instruction or breakpoint hap. These methods, like the start methods, fail
+when the simulation is stopped (from the CLI or a `Core_Simulation_Stopped` callback), see
+[manual harnessing](manual.md). This allows arbitrary conditions for stopping execution of
 a test case, or treating an execution as a solution, by programming via the SIMICS
 script or SIMICS Python script.
 

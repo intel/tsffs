@@ -32,7 +32,7 @@ use crate::interfaces::{config::config, fuzz::fuzz};
 use crate::state::{SnapshotRestorePolicy, SolutionKind, StopReason};
 #[cfg(simics_version = "6")]
 use crate::util::Utils;
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use arch::{Architecture, ArchitectureHint, ArchitectureOperations};
 use fuzzer::{messages::FuzzerMessage, ShutdownMessage, Testcase};
 use indoc::indoc;
@@ -51,9 +51,9 @@ use simics::continue_simulation;
 use simics::free_attribute;
 use simics::{
     break_simulation, class, debug, error, get_class, get_interface, get_processor_number, info,
-    lookup_file, object_clock, run_alone, run_command, run_python, simics_init, sys::save_flags_t,
-    trace, version_base, warn, write_configuration_to_file, AsConfObject, BreakpointId,
-    ClassCreate, ClassObjectsFinalize, ConfObject, CoreBreakpointMemopHap,
+    lookup_file, object_clock, run_alone, run_command, run_python, simics_init, simics_is_running,
+    sys::save_flags_t, trace, version_base, warn, write_configuration_to_file, AsConfObject,
+    BreakpointId, ClassCreate, ClassObjectsFinalize, ConfObject, CoreBreakpointMemopHap,
     CoreControlRegisterWriteHap, CoreExceptionHap, CoreMagicInstructionHap,
     CoreSimulationStoppedHap, CpuInstrumentationSubscribeInterface, Event, EventClassFlag,
     FromConfObject, HapHandle, Interface,
@@ -616,6 +616,10 @@ pub(crate) struct Tsffs {
     /// being executed. `None` while fuzzing, and empty once the last one has ended: the
     /// simulation then stays stopped and stops are not handled.
     replay: Option<VecDeque<PathBuf>>,
+    /// The testcase `start_without_buffer` handed out whose result the fuzzer has not been
+    /// told yet. TSFFS cannot see where a testcase goes without a buffer: an execution that
+    /// ends without one handed out did not run a testcase and is not reported.
+    no_buffer_testcase: Option<Vec<u8>>,
     /// Whether the `start` bookmark of repro mode is set (Simics 6 only)
     repro_bookmark_set: bool,
     /// The number of iterations which have been executed so far
@@ -771,6 +775,16 @@ impl Tsffs {
     /// Stop the simulation with a reason
     pub fn stop_simulation(&mut self, reason: StopReason) -> Result<()> {
         let break_string = reason.to_string();
+
+        // Simics drops a break requested while the simulation is stopped (from the CLI or a
+        // Core_Simulation_Stopped callback): the request would be taken for the next stop,
+        // whatever stops it, and a testcase asked for meanwhile would never come.
+        ensure!(
+            simics_is_running()?,
+            "{break_string} was requested while the simulation is stopped. Call the start, \
+             stop and solution methods from a callback that runs during the simulation: a \
+             magic instruction hap, a Core_Breakpoint_Memop hap, or a script-branch"
+        );
 
         self.last_stop_reason = Some(break_string.clone());
         self.stop_reason = Some(reason);

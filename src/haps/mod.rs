@@ -187,6 +187,32 @@ impl Tsffs {
             return Ok(IterationControl::Continue);
         }
 
+        // 0) Without a start buffer the testcase is handed out by `start_without_buffer`. An
+        //    execution that ended before it was called did not run a testcase: the fuzzer's
+        //    pending testcase is still to run, so report nothing and wait for the start.
+        if self.start_info.get().is_none() && self.no_buffer_testcase.take().is_none() {
+            warn!(
+                self.as_conf_object(),
+                "Execution ended ({}) before start_without_buffer handed out its testcase, not \
+                 reporting it. start_without_buffer must be called from a callback the \
+                 simulation reaches again after each snapshot restore.",
+                self.last_stop_reason.as_deref().unwrap_or_default()
+            );
+            self.last_exception_processor_number = None;
+            self.last_stop_reason = None;
+            self.start_next_execution(
+                match snapshot_restore_mode {
+                    SnapshotRestoreMode::PolicyControlled => {
+                        self.should_restore_snapshot_this_iteration()
+                    }
+                    SnapshotRestoreMode::Always => true,
+                },
+                missing_start_info_message,
+            )?;
+
+            return Ok(IterationControl::Continue);
+        }
+
         // 1) Count this iteration as complete.
         self.iterations += 1;
 
@@ -388,7 +414,7 @@ impl Tsffs {
         let first = !self.have_initial_snapshot();
 
         if first {
-            self.start_fuzzer_thread()?;
+            // `start_without_buffer` started the fuzzer thread to get the first testcase
             self.add_processor(processor, true)?;
 
             self.start_time
@@ -560,6 +586,7 @@ impl Tsffs {
                 // Fuzzing ends here: end the iteration in flight so that the fuzzer thread
                 // stops waiting for it
                 self.cancel_timeout_event()?;
+                self.no_buffer_testcase = None;
                 self.fuzzer_tx
                     .get()
                     .ok_or_else(|| anyhow!("No fuzzer tx channel"))?

@@ -246,16 +246,31 @@ impl Tsffs {
     /// each time the restored snapshot reaches the start, and returns that execution's
     /// testcase: the next one from the fuzzer, or in repro mode the one being reproduced.
     pub fn start_without_buffer(&mut self, cpu: *mut ConfObject) -> Result<AttrValue> {
+        // Requested before waiting for a testcase: it fails when the simulation is stopped
+        self.stop_simulation(StopReason::ManualStartWithoutBuffer { processor: cpu })?;
+
         if !self.have_initial_snapshot() {
             // Start the fuzzer thread early so we can get a testcase
             self.start_fuzzer_thread()?;
         }
 
-        let testcase = self.get_testcase()?;
+        let testcase = if self.replay.is_some() {
+            self.get_testcase()?.testcase.bytes().to_vec()
+        } else if let Some(testcase) = &self.no_buffer_testcase {
+            // The start is reached again before this testcase's execution ended: asking the
+            // fuzzer for another one would wait forever, it waits for this one's result
+            debug!(
+                self.as_conf_object(),
+                "Start reached again before the execution ended, handing out the same testcase"
+            );
+            testcase.clone()
+        } else {
+            let testcase = self.get_testcase()?.testcase.bytes().to_vec();
+            self.no_buffer_testcase = Some(testcase.clone());
+            testcase
+        };
 
-        self.stop_simulation(StopReason::ManualStartWithoutBuffer { processor: cpu })?;
-
-        Ok(testcase.testcase.bytes().to_vec().try_into()?)
+        Ok(testcase.try_into()?)
     }
 
     /// Interface method to manually signal to stop a testcase execution. When this
