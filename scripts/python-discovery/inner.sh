@@ -59,7 +59,8 @@ if [ "${ROW_PKG_MODE}" = bundle ]; then
 else
     # one ispm call per file: with several files in one call only the first was installed
     # 1033 first: Base compiles its Python cache at install time and needs a Python then
-    for f in $(ls /inputs/packages/*.ispm | awk '/pkg-1033-/ {print; next} {o = o $0 "\n"} END {printf "%s", o}'); do ispm packages -i "${f}" "${ISPM_FLAGS[@]}" || fail "package install ${f}"; done
+    mapfile -t pkgs < <(find /inputs/packages -name '*.ispm' | sort | awk '/pkg-1033-/ {print; next} {o = o $0 "\n"} END {printf "%s", o}')
+    for f in "${pkgs[@]}"; do ispm packages -i "${f}" "${ISPM_FLAGS[@]}" || fail "package install ${f}"; done
 fi
 if [ "${ROW_EXPECT_SOURCE}" = none ]; then apt-get purge -y -qq python3 python3-minimal python3.10 python3.10-minimal libpython3.10-minimal libpython3.10-stdlib >/dev/null 2>&1; fi
 if [ "${ROW_STRAY}" = 1 ]; then

@@ -30,16 +30,23 @@ rows=(S6 E7 P7-old P7-new H7-310 H7-312 M1 M2 N0 O1)
 for r in "${rows[@]}"; do
     out=$(env SIMICS_BASE=/leak PYTHONPATH=/leak "${DIR}/${r}.sh" --dry-run 2>&1)
     check "${r}: runs" test -n "${out}"
+    # shellcheck disable=SC2016
     check "${r}: pinned image digest" grep -qE '^FROM ubuntu:2[24]\.04@sha256:[0-9a-f]{64}$' <<<"${out}"
+    # shellcheck disable=SC2016
     check "${r}: --no-install-recommends" grep -q -- '--no-install-recommends' <<<"${out}"
+    # shellcheck disable=SC2016
     check "${r}: read-only mounts, no host home" bash -c 'run=$(grep "^+ docker run" <<<"$1"); ! grep -qE "/\.simics|/\.cargo|~/" <<<"${run}" && [ "$(grep -o " -v " <<<"${run}" | wc -l)" -eq "$(grep -o ":ro " <<<"${run}" | wc -l)" ]' _ "${out}"
+    # shellcheck disable=SC2016
     check "${r}: no leaked host environment" bash -c '! grep -q "/leak" <<<"$1"' _ "${out}"
     check "${r}: container removed" grep -q 'docker run --rm' <<<"${out}"
     check "${r}: image removed" grep -q 'docker rmi' <<<"${out}"
 done
 check "H7-312 uses Ubuntu 24.04" grep -q 'FROM ubuntu:24.04@' < <("${DIR}/H7-312.sh" --dry-run)
+# shellcheck disable=SC2016
 check "N0 has no python3 package" bash -c '! grep -q "python3-dev" < <("$1" --dry-run)' _ "${DIR}/N0.sh"
+# shellcheck disable=SC2016
 check "M1 sets SIMICS_PYTHON" grep -q -- '-e SIMICS_PYTHON=/usr/bin/python3.12' < <("${DIR}/M1.sh" --dry-run)
+# shellcheck disable=SC2016
 check "missing --inputs fails" bash -c '! "$1" >/dev/null 2>&1' _ "${DIR}/S6.sh"
 check "inner.sh syntax" bash -n "${DIR}/inner.sh"
 check "common.sh syntax" bash -n "${DIR}/common.sh"
@@ -49,4 +56,4 @@ else
     echo "skip shellcheck (not installed)"
 fi
 
-[ "${failures}" -eq 0 ] && echo "all passed" || { echo "${failures} failed"; exit 1; }
+if [ "${failures}" -eq 0 ]; then echo "all passed"; else echo "${failures} failed"; exit 1; fi
