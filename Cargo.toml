@@ -125,3 +125,17 @@ lto = true
 codegen-units = 1
 opt-level = 3
 debug = true
+
+# Temporary: build against the resolver fix in intel/simulator-bindings#148, which makes
+# simics-python-utils find the Python Simics runs (host Python on Simics 7.100+).
+# Remove this section once that PR is merged and released.
+[patch.crates-io]
+ispm-wrapper = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics-api-sys = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics-build-utils = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics-macro = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics-package = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics-python-utils = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics-sign = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
+simics-test = { git = "https://github.com/intel/simulator-bindings", branch = "python-discovery-resolver" }
