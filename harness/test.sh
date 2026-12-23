@@ -3,7 +3,7 @@
 # Copyright (C) 2024 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-# Compile test.c for each of x86, x86_64, riscv32, riscv64 architecture
+# Compile test.c for each of x86, x86_64, riscv32, riscv64, aarch64, arm, ppe42 architecture
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 
@@ -17,14 +17,16 @@ rm -f "${SCRIPT_DIR}/test_x86_64-gcc.o" || exit 0
 rm -f "${SCRIPT_DIR}/test_x86-gcc.o" || exit 0
 rm -rf "${SCRIPT_DIR}/test_aarch64-clang.o" || exit 0
 rm -rf "${SCRIPT_DIR}/test_arm32-clang.o" || exit 0
+rm -f "${SCRIPT_DIR}/test_ppe42-clang.o" || exit 0
 rm -f "${SCRIPT_DIR}/test_x86_64-clang-single-file.o" || exit 0
 rm -f "${SCRIPT_DIR}/test_x86-clang-single-file.o" || exit 0
 rm -f "${SCRIPT_DIR}/test_riscv32-clang-single-file.o" || exit 0
 rm -f "${SCRIPT_DIR}/test_riscv64-clang-single-file.o" || exit 0
 rm -f "${SCRIPT_DIR}/test_x86_64-gcc-single-file.o" || exit 0
 rm -f "${SCRIPT_DIR}/test_x86-gcc-single-file.o" || exit 0
-rm -rf "${SCRIPT_DIR}test_aarch64-clang-single-file.o" || exit 0
-rm -rf "${SCRIPT_DIR}test_arm32-clang-single-file.o" || exit 0
+rm -rf "${SCRIPT_DIR}/test_aarch64-clang-single-file.o" || exit 0
+rm -rf "${SCRIPT_DIR}/test_arm32-clang-single-file.o" || exit 0
+rm -f "${SCRIPT_DIR}/test_ppe42-clang-single-file.o" || exit 0
 
 echo "Testing x86_64 (single file)..."
 clang -target x86_64-unknown-linux-gnu -DSINGLE_FILE=1 -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_x86_64-clang-single-file.o"
@@ -38,6 +40,8 @@ echo "Testing aarch64 (single file)..."
 clang -target aarch64-unknown-linux-gnu -DSINGLE_FILE=1 -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_aarch64-clang-single-file.o"
 echo "Testing arm (single file)..."
 clang -target arm-unknown-linux-gnu -mfloat-abi=soft -DSINGLE_FILE=1 -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_arm32-clang-single-file.o"
+echo "Testing ppe42 (single file)..."
+clang -target powerpc-unknown-linux-gnu -DSINGLE_FILE=1 -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_ppe42-clang-single-file.o"
 echo "Testing x86_64 (single file, gcc)..."
 gcc -DSINGLE_FILE=1 -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_x86_64-gcc.o"
 echo "Testing i386 (single file, gcc)..."
@@ -54,6 +58,8 @@ echo "Testing aarch64 (multi file)..."
 clang -target aarch64-unknown-linux-gnu -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_aarch64-clang.o"
 echo "Testing arm (multi file)..."
 clang -target arm-unknown-linux-gnu -mfloat-abi=soft -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_arm32-clang.o"
+echo "Testing ppe42 (multi file)..."
+clang -target powerpc-unknown-linux-gnu -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_ppe42-clang.o"
 echo "Testing x86_64 (multi file, gcc)..."
 gcc -g -c "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_x86_64-gcc.o"
 gcc -g "${SCRIPT_DIR}/test.c" -o "${SCRIPT_DIR}/test_x86_64-gcc"
