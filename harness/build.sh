@@ -19,6 +19,8 @@ $(cat "${SCRIPT_DIR}/tsffs-gcc-riscv64.h")
 $(cat "${SCRIPT_DIR}/tsffs-gcc-aarch64.h")
 #elif __arm__
 $(cat "${SCRIPT_DIR}/tsffs-gcc-arm32.h")
+#elif defined(__PPC__) || defined(__powerpc__)
+$(cat "${SCRIPT_DIR}/tsffs-gcc-ppe42.h")
 #else
 #error "Unsupported platform!"
 #endif
@@ -29,4 +31,4 @@ $(cat "${SCRIPT_DIR}/tsffs-msvc-x86_64.h")
 #endif
 EOF
 
-./test.sh
+"${SCRIPT_DIR}/test.sh"
