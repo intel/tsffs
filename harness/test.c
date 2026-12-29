@@ -13,6 +13,8 @@
 #include "tsffs-gcc-aarch64.h"
 #elif __arm__
 #include "tsffs-gcc-arm32.h"
+#elif defined(__PPC__) || defined(__powerpc__)
+#include "tsffs-gcc-ppe42.h"
 #endif
 #endif
 

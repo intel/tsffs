@@ -677,7 +677,12 @@ impl ClassObjectsFinalize for Tsffs {
                 // legitimate CPUID (in the UEFI loader, with number 0xc aka
                 // eax=0xc4711) that registers as a magic number. We therefore permit
                 // non-valid magic numbers to be executed, but we do nothing for them.
-                if let Some(magic_number) = MagicNumber::from_i64(magic_number) {
+                //
+                // Platforms which encode TSFFS magic numbers differently map them to a
+                // `MagicNumber` in `Architecture::platform_magic_number`.
+                if let Some(magic_number) = MagicNumber::from_i64(magic_number)
+                    .or_else(|| Architecture::platform_magic_number(trigger_obj, magic_number))
+                {
                     tsffs
                         .on_magic_instruction(trigger_obj, magic_number)
                         .expect("Failed to execute on_magic_instruction callback")
